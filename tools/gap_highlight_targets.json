@@ -44,11 +44,60 @@
     "AHHH!  MY HEAD!": {
       "markers": ["Wild_Totem_Head"]
     },
+    "Airin' Up and Out": {
+      "replace_auto": true,
+      "tint": ["Parking_Lot_QP_Turnaround1", "Parking_Lot_QP_Turnaround2"],
+      "markers": ["Parking_Lot_QP_Turnaround2"],
+      "rail_paths": [["TRG_Conc_Park_Rail73", "TRG_Conc_Park_Rail71"]]
+    },
+    "Antenna Stomp": {
+      "replace_auto": true,
+      "launch": ["Conc_Park_Fullpipe_"],
+      "markers": ["Conc_Park_Fullpipe_"],
+      "rail_paths": [["TRG_Conc_Park_Rail887", "TRG_Conc_Park_Rail878"]]
+    },
+    "Big Air Fence Stomp": {
+      "replace_auto": true,
+      "tint": ["Concrete_Park_Corner_QP0"],
+      "markers": ["Concrete_Park_Corner_QP0"],
+      "rail_paths": [["TRG_Conc_Park_Rail73", "TRG_Conc_Park_Rail71"]]
+    },
     "Buck Wild": {
       "tint": ["Wilderness_River_Banks07"]
     },
+    "Crooked Extension": {
+      "replace_auto": true,
+      "rail_paths": [["TRG_Conc_Park_Rail193", "TRG_Conc_Park_Rail192"]]
+    },
+    "Curb Bomb": {
+      "launch": [
+        "Parking_Lot_Ramp0",
+        "Parking_Lot_Ramp1",
+        "Parking_Lot_Spine0",
+        "Parking_Lot_Spine1"
+      ]
+    },
+    "Cut the Corner": {
+      "replace_auto": true,
+      "markers": [
+        "TRGP_Corner_Cut_Start02",
+        "TRGP_Corner_Cut_Start03",
+        "TRGP_Corner_Cut_Start04",
+        "TRGP_Corner_Cut_Start05"
+      ],
+      "rail_paths": [
+        ["TRG_Conc_Park_Rail80", "TRG_Conc_Park_Rail82"],
+        ["TRG_Conc_Park_Rail87", "TRG_Conc_Park_Rail89"],
+        ["TRG_Conc_Park_Rail96", "TRG_Conc_Park_Rail98"],
+        ["TRG_Conc_Park_Rail99", "TRG_Conc_Park_Rail803"]
+      ]
+    },
     "Felled Oak": {
       "tint": ["Wilderness_Ramp03"]
+    },
+    "Fence Bomb": {
+      "exclude_clusters": ["ConcParkQP1"],
+      "tint": ["Parking_Lot_Ramp0", "Parking_Lot_Ramp1"]
     },
     "Fence Extension": {
       "replace_auto": true,
@@ -57,8 +106,31 @@
         ["TRG_Conc_Park_Rail107", "TRG_Conc_Park_Rail815"]
       ]
     },
+    "Fence Hoppin": {
+      "exclude_clusters": ["ConcParkQP1"]
+    },
+    "Fence Transfer": {
+      "exclude_clusters": ["ConcParkQP1"],
+      "tint": ["Conc_Park_Fence22", "Conc_Park_Fence_Coping01"],
+      "rail_paths": [
+        ["TRG_Conc_Park_Rail71", "TRG_Conc_Park_Rail73"],
+        ["TRG_Conc_Park_Rail97", "TRG_Conc_Park_Rail98"],
+        ["TRG_Conc_Park_Rail99", "TRG_Conc_Park_Rail803"]
+      ]
+    },
+    "Flying Fence Stomp": {
+      "replace_auto": true,
+      "markers": ["TRG_Conc_Park_Rail874"],
+      "rail_paths": [
+        ["TRG_Conc_Park_Rail193", "TRG_Conc_Park_Rail188"],
+        ["TRG_Conc_Park_Rail72", "TRG_Conc_Park_Rail73"]
+      ]
+    },
     "Funbox to Rail Stomp": {
       "tint": ["Conc_Park_Ramp_Spine"]
+    },
+    "Go long and Grind": {
+      "launch": ["Conc_Park_Full_HP02"]
     },
     "Nice Save, cheater": {
       "replace_auto": true,
@@ -67,6 +139,14 @@
     },
     "Over the Hump": {
       "markers": ["TRG_Conc_Park_Rail82", "TRG_Conc_Park_Rail87"]
+    },
+    "Park to Lot Launch": {
+      "launch": ["Conc_Park_Fence22"],
+      "markers": ["TRGP_Gap_Conc_Launch_Start", "TRG_Conc_Park_Rail881"]
+    },
+    "Whoa.  That was Cool.": {
+      "launch": ["Wilderness_Logpile_QP07"],
+      "markers": ["Wilderness_Logpile_QP07", "TRG_Conc_Park_Rail558"]
     }
   },
   "cruise_ship": {

@@ -32,3 +32,4 @@ Desktop.ini
 # Local notes
 docs/local/*
 /.pytest_tmp*/
+/local/

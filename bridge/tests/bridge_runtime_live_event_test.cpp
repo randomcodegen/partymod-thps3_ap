@@ -153,8 +153,18 @@ int main() {
                   !thps3_ap::StatAssignmentStorageLoaded();
 
     if (passed) {
+        const auto progress_is = [](thps3_ap::CheckProgress progress,
+                                    unsigned checked, unsigned possible, unsigned total) {
+            return progress.checked == checked && progress.possible == possible &&
+                   progress.total == total;
+        };
         constexpr std::string_view snapshot =
-            R"({"payload":{"appearance":"A1;deadbeef000000000100000001;","appearance_loaded":true,"career_checks":[{"level":"canada","objectives":0,"objective_access":1,"objective_location_access":1,"objective_total":9,"stat_points":2,"deck":0,"items_checked":1,"item_total":5},{"level":"foundry","objectives":33,"objective_access":3,"objective_location_access":1,"objective_total":9,"stat_points":5,"deck":1,"items_checked":3,"item_total":6},{"level":"rio","objectives":255,"objective_access":1,"objective_location_access":1,"objective_total":3,"stat_points":0,"deck":0,"items_checked":0,"item_total":0}],"collectible_markers_enabled":true,"gap_progress":[{"level":"canada","checked":0,"in_logic":5,"total":12},{"level":"foundry","checked":7,"in_logic":18,"total":33}],"hidden_decks_are_locations":true,"score_bonus_items":2,"score_bonus_items_applied":1,"score_bonus_storage_loaded":true,"selected_skater":"rodney_mullen","stat_assignment":[3,6,5,7,8,4,6,5,4,7],"stat_assignment_loaded":true,"stat_point_items":12,"stat_points_are_locations":true,"time_bonus_seconds":2,"trick_permissions":{"flip":true,"grab":false,"grind":true,"revert":true,"manual":true,"lip":true,"special":true},"unlocked_levels":["foundry"]},"protocol_version":1,"sequence":2,"type":"state_snapshot"})"
+            R"({"payload":{"appearance":"A1;deadbeef000000000100000001;","appearance_loaded":true,"career_checks":[)"
+            R"({"level":"canada","objectives":0,"objective_access":1,"objective_progress":{"checked":0,"in_logic":0,"total":9},"stat_points":2,"deck":0,"items_checked":1,"item_total":5},)"
+            R"({"level":"foundry","objectives":33,"objective_access":3,"objective_progress":{"checked":2,"in_logic":3,"total":9},"stat_points":5,"deck":1,"items_checked":3,"item_total":6},)"
+            R"({"level":"rio","objectives":255,"objective_access":1,"objective_progress":{"checked":0,"in_logic":0,"total":0},"stat_points":0,"deck":0,"items_checked":0,"item_total":0}],)"
+            R"("gap_progress":[{"level":"canada","checked":0,"in_logic":0,"total":12},{"level":"foundry","checked":7,"in_logic":18,"total":33}],)"
+            R"("collectible_markers_enabled":true,"hidden_decks_are_locations":true,"score_bonus_items":2,"score_bonus_items_applied":1,"score_bonus_storage_loaded":true,"selected_skater":"rodney_mullen","stat_assignment":[3,6,5,7,8,4,6,5,4,7],"stat_assignment_loaded":true,"stat_point_items":12,"stat_points_are_locations":true,"time_bonus_seconds":2,"trick_permissions":{"flip":true,"grab":false,"grind":true,"revert":true,"manual":true,"lip":true,"special":true},"unlocked_levels":["foundry"]},"protocol_version":1,"sequence":2,"type":"state_snapshot"})"
             "\n";
         passed = WriteFrame(pipe, snapshot) && ReadFrame(pipe, frame) &&
                  frame.find(R"("type":"state_ack")") != std::string::npos &&
@@ -164,22 +174,17 @@ int main() {
                  thps3_ap::CheckedDeckMask() == 2u &&
                  thps3_ap::CheckedObjectiveMask(3) == 7 &&
                  thps3_ap::UnlockedObjectiveMask(1) == 3 &&
-                 thps3_ap::AvailableObjectiveLocationMask(1) == 1 &&
                  thps3_ap::UnlockedObjectiveMask(3) == 1 &&
                  thps3_ap::StatPointsAreLocations() &&
                  thps3_ap::HiddenDecksAreLocations() &&
-                 thps3_ap::ActiveObjectiveCount(1) == 9 &&
-                 thps3_ap::ActiveObjectiveCount(3) == 3 &&
+                 progress_is(thps3_ap::ObjectiveCheckProgress(1), 2, 3, 9) &&
+                 progress_is(thps3_ap::ObjectiveCheckProgress(3), 0, 0, 0) &&
                  thps3_ap::CheckedItemCount(1) == 3 &&
                  thps3_ap::ActiveItemCount(1) == 6 &&
                  thps3_ap::CheckedItemCount(2) == 1 &&
                  thps3_ap::ActiveItemCount(3) == 0 &&
-                 thps3_ap::CheckedGapCount(1) == 7 &&
-                 thps3_ap::InLogicGapCount(1) == 18 &&
-                 thps3_ap::ActiveGapCount(1) == 33 &&
-                 thps3_ap::CheckedGapCount(2) == 0 &&
-                 thps3_ap::InLogicGapCount(2) == 5 &&
-                 thps3_ap::ActiveGapCount(2) == 12 &&
+                 progress_is(thps3_ap::GapCheckProgress(1), 7, 18, 33) &&
+                 progress_is(thps3_ap::GapCheckProgress(2), 0, 0, 12) &&
                  thps3_ap::IsObjectiveUnlocked(1, 0) &&
                  !thps3_ap::IsObjectiveUnlocked(1, 2) &&
                  thps3_ap::IsObjectiveUnlocked(1, 5) &&

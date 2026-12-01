@@ -44,13 +44,23 @@ bool IsDeckChecked(int level_number);
 std::uint32_t CheckedDeckMask();
 std::uint32_t CheckedObjectiveMask(int level_number);
 std::uint32_t UnlockedObjectiveMask(int level_number);
-std::uint32_t AvailableObjectiveLocationMask(int level_number);
-std::uint32_t ActiveObjectiveCount(int level_number);
+
+struct CheckProgress {
+    std::uint32_t checked = 0;
+    std::uint32_t possible = 0;
+    std::uint32_t total = 0;
+
+    void Record(bool completed, bool accessible) {
+        checked += completed;
+        possible += completed || accessible;
+        ++total;
+    }
+};
+
+CheckProgress ObjectiveCheckProgress(int level_number);
+CheckProgress GapCheckProgress(int level_number);
 std::uint32_t CheckedItemCount(int level_number);
 std::uint32_t ActiveItemCount(int level_number);
-std::uint32_t CheckedGapCount(int level_number);
-std::uint32_t InLogicGapCount(int level_number);
-std::uint32_t ActiveGapCount(int level_number);
 bool IsObjectiveUnlocked(int level_number, int goal_id);
 int ObjectiveListPosition(int level_number, int goal_id);
 std::uint32_t OwnedObjectiveCareerBits(int level_number);

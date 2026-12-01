@@ -261,6 +261,12 @@ void ReplayEarnedMedalsIfRequested() {
     if (!queued.empty()) AP_SendItem(queued);
 }
 
+bool HasLevelAccess(
+    const Json::Value& levels, const std::string& level,
+    const std::map<std::string, int>& items) {
+    return items.contains(levels[level]["name"].asString() + " Access");
+}
+
 bool GapInLogic(const Json::Value& gap, const std::map<std::string, int>& items) {
     bool has_any = gap["any_items"].empty();
     for (const auto& item : gap["any_items"])
@@ -275,6 +281,14 @@ bool GapInLogic(const Json::Value& gap, const std::map<std::string, int>& items)
 
 void Require(bool condition, std::string_view message) {
     if (!condition) throw std::runtime_error(std::string(message));
+}
+
+Json::Value ProgressPayload(const thps3_ap::CheckProgress& progress) {
+    Json::Value row;
+    row["checked"] = progress.checked;
+    row["in_logic"] = progress.possible;
+    row["total"] = progress.total;
+    return row;
 }
 
 Json::Value BuildSnapshot(
@@ -327,9 +341,12 @@ Json::Value BuildSnapshot(
     payload["appearance_loaded"] = appearance_loaded;
 
     Json::Value unlocked(Json::arrayValue);
-    for (const auto& level : slot["levels"].getMemberNames()) {
-        const std::string access = slot["levels"][level]["name"].asString() + " Access";
-        if (counts.contains(access) && counts.at(access) > 0) unlocked.append(level);
+    const auto& levels = slot["levels"];
+    std::set<std::string> unlocked_levels;
+    for (const auto& level : levels.getMemberNames()) {
+        if (!HasLevelAccess(levels, level, counts)) continue;
+        unlocked.append(level);
+        unlocked_levels.insert(level);
     }
     payload["unlocked_levels"] = std::move(unlocked);
 
@@ -344,16 +361,12 @@ Json::Value BuildSnapshot(
         payload["trick_permissions"][key] = counts.contains(item) && counts.at(item) > 0;
 
     std::map<std::string, std::uint32_t> objectives, objective_access,
-        objective_location_access, objective_totals, stat_points,
-        items_checked, item_totals;
+        stat_points, items_checked, item_totals;
     std::map<std::string, bool> decks;
-    struct GapProgress { int checked = 0, in_logic = 0, total = 0; };
-    std::map<std::string, GapProgress> gap_progress;
-    for (const auto& level : slot["levels"].getMemberNames()) {
-        objectives[level] = objective_access[level] =
-            objective_location_access[level] = objective_totals[level] =
-                stat_points[level] = items_checked[level] =
-                item_totals[level] = 0;
+    std::map<std::string, thps3_ap::CheckProgress> goal_progress, gap_progress;
+    for (const auto& level : levels.getMemberNames()) {
+        objectives[level] = objective_access[level] = stat_points[level] =
+            items_checked[level] = item_totals[level] = 0;
         decks[level] = false;
         gap_progress[level] = {};
     }
@@ -362,13 +375,13 @@ Json::Value BuildSnapshot(
         const auto level = goal["level"].asString();
         const int id = goal["goal_id"].asInt();
         Require(id >= 0 && id < 32, "goal_id is outside the native mask");
-        if (goal["precollected"].asBool() ||
-            checked.contains(goal["location_id"].asInt64()))
-            objectives[level] |= 1u << id;
-        if (!goal["precollected"].asBool()) ++objective_totals[level];
-        const auto item = goal["item_name"].asString();
-        if (counts.contains(item) && counts.at(item) > 0)
-            objective_location_access[level] |= 1u << id;
+        const bool precollected = goal["precollected"].asBool();
+        const bool completed = checked.contains(goal["location_id"].asInt64());
+        if (precollected || completed) objectives[level] |= 1u << id;
+        if (!precollected) {
+            goal_progress[level].Record(completed,
+                unlocked_levels.contains(level) && counts.contains(goal["item_name"].asString()));
+        }
     }
     for (const auto& goal : slot["goal_unlocks"]) {
         const auto level = goal["level"].asString();
@@ -407,29 +420,23 @@ Json::Value BuildSnapshot(
         active["level"] = gap["level"];
         active["checksum"] = gap["checksum"];
         active_gaps.append(std::move(active));
-        auto& progress = gap_progress[gap["level"].asString()];
-        const bool is_checked = checked.contains(gap["location_id"].asInt64());
-        ++progress.total;
-        if (is_checked) ++progress.checked;
-        if (is_checked || GapInLogic(gap, counts)) ++progress.in_logic;
+        const auto level = gap["level"].asString();
+        gap_progress[level].Record(checked.contains(gap["location_id"].asInt64()),
+            unlocked_levels.contains(level) && GapInLogic(gap, counts));
     }
     payload["active_gaps"] = std::move(active_gaps);
 
     Json::Value progress(Json::arrayValue), career(Json::arrayValue);
     for (const auto& [level, value] : gap_progress) {
-        Json::Value row;
+        Json::Value row = ProgressPayload(value);
         row["level"] = level;
-        row["checked"] = value.checked;
-        row["in_logic"] = value.in_logic;
-        row["total"] = value.total;
         progress.append(std::move(row));
 
         Json::Value checks;
         checks["level"] = level;
         checks["objectives"] = objectives[level];
         checks["objective_access"] = objective_access[level];
-        checks["objective_location_access"] = objective_location_access[level];
-        checks["objective_total"] = objective_totals[level];
+        checks["objective_progress"] = ProgressPayload(goal_progress[level]);
         checks["stat_points"] = stat_points[level];
         checks["deck"] = decks[level] ? 1 : 0;
         checks["items_checked"] = items_checked[level];
@@ -796,17 +803,18 @@ Json::Value GapMenu(
     const std::set<std::int64_t>& checked,
     const std::string& level) {
     Json::Value payload;
-    int done = 0, total = 0, in_logic = 0, row = 1;
+    thps3_ap::CheckProgress progress;
+    int row = 1;
     const bool show_out_of_logic = thps3_ap::ConsoleOutOfLogic();
     const auto items = ItemCounts(received_items);
+    const bool level_unlocked = HasLevelAccess(slot["levels"], level, items);
     std::vector<const Json::Value*> visible;
     for (const auto& gap : slot["active_gaps"]) {
         if (gap["level"].asString() != level) continue;
-        ++total;
-        if (checked.contains(gap["location_id"].asInt64())) { ++done; continue; }
-        const bool accessible = GapInLogic(gap, items);
-        if (accessible) ++in_logic;
-        if (!accessible && !show_out_of_logic) continue;
+        const bool completed = checked.contains(gap["location_id"].asInt64());
+        const bool accessible = !completed && level_unlocked && GapInLogic(gap, items);
+        progress.Record(completed, accessible);
+        if (completed || (!accessible && !show_out_of_logic)) continue;
         visible.push_back(&gap);
     }
     std::ranges::sort(visible, {}, [](const Json::Value* gap) {
@@ -819,13 +827,13 @@ Json::Value GapMenu(
         std::snprintf(name, sizeof(name), "checksum_%03d", row++);
         payload[name] = (*gap)["checksum"];
     }
-    if (row == 1) payload["row_001"] = done == total
+    if (row == 1) payload["row_001"] = progress.checked == progress.total
         ? "All active gaps complete"
         : "No gaps currently in logic";
     payload["count"] = row == 1 ? 1 : row - 1;
     const auto level_name = slot["levels"][level]["name"].asString();
-    payload["title"] = level_name + " Gaps (" + std::to_string(done) + "/" +
-        std::to_string(done + in_logic) + " (" + std::to_string(total) + "))";
+    payload["title"] = level_name + " Gaps (" + std::to_string(progress.checked) +
+        "/" + std::to_string(progress.possible) + " (" + std::to_string(progress.total) + "))";
     return payload;
 }
 

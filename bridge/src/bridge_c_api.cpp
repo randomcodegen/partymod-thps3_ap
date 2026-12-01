@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <atomic>
 #include <array>
-#include <bit>
 #include <chrono>
 #include <charconv>
 #include <cmath>
@@ -985,11 +984,8 @@ void UpdateCassetteProgressText() {
         return;
     }
 
-    const std::uint32_t checked_objectives =
-        thps3_ap::CheckedObjectiveMask(static_cast<int>(level));
-    const std::uint32_t unlocked_objectives =
-        thps3_ap::AvailableObjectiveLocationMask(static_cast<int>(level)) |
-        checked_objectives;
+    const auto goals = thps3_ap::ObjectiveCheckProgress(static_cast<int>(level));
+    const auto gaps = thps3_ap::GapCheckProgress(static_cast<int>(level));
 
     char objective_text[40];
     char gap_text[40];
@@ -997,17 +993,13 @@ void UpdateCassetteProgressText() {
     std::snprintf(
         objective_text,
         sizeof(objective_text),
-        "Goals: %d/%d (%u)",
-        std::popcount(checked_objectives),
-        std::popcount(unlocked_objectives),
-        thps3_ap::ActiveObjectiveCount(static_cast<int>(level)));
+        "Goals: %u/%u (%u)",
+        goals.checked, goals.possible, goals.total);
     std::snprintf(
         gap_text,
         sizeof(gap_text),
         "Gaps: %u/%u (%u)",
-        thps3_ap::CheckedGapCount(static_cast<int>(level)),
-        thps3_ap::InLogicGapCount(static_cast<int>(level)),
-        thps3_ap::ActiveGapCount(static_cast<int>(level)));
+        gaps.checked, gaps.possible, gaps.total);
     std::snprintf(
         item_text,
         sizeof(item_text),
@@ -1911,17 +1903,12 @@ extern "C" void THPS3AP_PumpMainThread() {
             const auto set_element_text =
                 reinterpret_cast<SetElementText>(0x004CE940);
             for (const auto& entry : kLevelMenuEntries) {
-                const std::uint32_t checked_objectives =
-                    thps3_ap::CheckedObjectiveMask(entry.level_number);
-                const std::uint32_t unlocked_objectives =
-                    thps3_ap::AvailableObjectiveLocationMask(entry.level_number) |
-                    checked_objectives;
+                const auto objectives = thps3_ap::ObjectiveCheckProgress(entry.level_number);
+                const auto gaps = thps3_ap::GapCheckProgress(entry.level_number);
                 char goals[16];
                 std::snprintf(
-                    goals, sizeof(goals), "%d/%d (%u)",
-                    std::popcount(checked_objectives),
-                    std::popcount(unlocked_objectives),
-                    thps3_ap::ActiveObjectiveCount(entry.level_number));
+                    goals, sizeof(goals), "%u/%u (%u)",
+                    objectives.checked, objectives.possible, objectives.total);
                 char goal_id[16];
                 std::snprintf(
                     goal_id, sizeof(goal_id), "level%d", entry.level_number);
@@ -1932,9 +1919,7 @@ extern "C" void THPS3AP_PumpMainThread() {
                     text,
                     sizeof(text),
                     "%u/%u (%u)",
-                    thps3_ap::CheckedGapCount(entry.level_number),
-                    thps3_ap::InLogicGapCount(entry.level_number),
-                    thps3_ap::ActiveGapCount(entry.level_number));
+                    gaps.checked, gaps.possible, gaps.total);
                 char id[24];
                 std::snprintf(
                     id, sizeof(id), "AP_LevelGap%d", entry.level_number);
@@ -2834,11 +2819,10 @@ extern "C" BOOL THPS3AP_CollectibleMarkersEnabled() {
 extern "C" void THPS3AP_DrawHudOverlay(void* device) {
     const std::uint32_t level = g_current_career_level.load(std::memory_order_acquire);
     if (device == nullptr || !THPS3AP_HasStateSnapshot() || level < 1 || level > 9) return;
+    const auto gaps = thps3_ap::GapCheckProgress(static_cast<int>(level));
     char counter[40];
     std::snprintf(counter, sizeof(counter), "GAPS: %u/%u (%u)",
-        thps3_ap::CheckedGapCount(static_cast<int>(level)),
-        thps3_ap::InLogicGapCount(static_cast<int>(level)),
-        thps3_ap::ActiveGapCount(static_cast<int>(level)));
+        gaps.checked, gaps.possible, gaps.total);
     std::string active_gap;
     {
         const std::lock_guard lock(g_gap_menu_mutex);

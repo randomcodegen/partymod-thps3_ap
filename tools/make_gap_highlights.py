@@ -7,7 +7,6 @@ import zlib
 from collections import deque
 from pathlib import Path
 
-
 LEVEL_IDS = {
     "foundry": 1,
     "canada": 2,
@@ -30,34 +29,51 @@ def qb_checksum(value: str | None) -> int:
 def is_local_rail_link(
     start: tuple[float, ...], end: tuple[float, ...], limit: float = 1000.0
 ) -> bool:
-    return sum((left - right) ** 2 for left, right in zip(start, end)) <= limit ** 2
+    return sum((left - right) ** 2 for left, right in zip(start, end)) <= limit**2
 
 
 def semantic_tokens(value: object) -> set[str]:
-    words = re.findall(
-        r"[A-Z]+(?=[A-Z][a-z]|\d|$)|[A-Z]?[a-z]+|\d+", str(value)
-    )
+    words = re.findall(r"[A-Z]+(?=[A-Z][a-z]|\d|$)|[A-Z]?[a-z]+|\d+", str(value))
     aliases = {
-        "airplane": "plane", "bwl": "bowl", "doorbell": "door", "handrail": "rail",
-        "hh": "haunted", "lp": "loop",
-        "rmp": "ramp", "vrt": "vert",
+        "airplane": "plane",
+        "bwl": "bowl",
+        "doorbell": "door",
+        "handrail": "rail",
+        "hh": "haunted",
+        "lp": "loop",
+        "rmp": "ramp",
+        "vrt": "vert",
     }
     ignored = {
-        "gap", "trg", "trgp", "north", "south", "east", "west", "mid",
-        "conc", "park", "floor", "building",
+        "gap",
+        "trg",
+        "trgp",
+        "north",
+        "south",
+        "east",
+        "west",
+        "mid",
+        "conc",
+        "park",
+        "floor",
+        "building",
     }
     return {
         aliases.get(word.casefold(), word.casefold())
         for word in words
-        if (len(aliases.get(word.casefold(), word.casefold())) >= 4
-            or word.casefold() == "box")
+        if (
+            len(aliases.get(word.casefold(), word.casefold())) >= 4
+            or word.casefold() == "box"
+        )
         and aliases.get(word.casefold(), word.casefold()) not in ignored
     }
 
 
 def identity_tokens(value: object) -> set[str]:
     aliases = {
-        "benches": "bench", "braces": "brace", "beams": "beam",
+        "benches": "bench",
+        "braces": "brace",
+        "beams": "beam",
         "dumpsters": "dumpster",
     }
     return {
@@ -97,19 +113,23 @@ def parse_decompiled(
             by_script.setdefault(trigger, []).append(node)
 
     scripts: dict[str, str] = {}
-    for script_source in (source, *(item.read_text(encoding="utf-8") for item in script_sources)):
+    for script_source in (
+        source,
+        *(item.read_text(encoding="utf-8") for item in script_sources),
+    ):
         for match in re.finditer(r"\bscript\s+(\S+)\s*\{", script_source):
             depth = 1
             cursor = match.end()
             while cursor < len(script_source) and depth:
                 depth += (script_source[cursor] == "{") - (script_source[cursor] == "}")
                 cursor += 1
-            scripts[match.group(1)] = script_source[match.end():cursor - 1]
+            scripts[match.group(1)] = script_source[match.end() : cursor - 1]
 
     for node in nodes:
         trigger = node.get("trigger")
         node["starts_rail_gap"] = bool(
-            trigger and re.search(
+            trigger
+            and re.search(
                 r"\bStartRailGap\b", scripts.get(str(trigger), ""), re.IGNORECASE
             )
         )
@@ -163,9 +183,7 @@ def parse_decompiled(
             for line in scripts[script].splitlines():
                 gap_id = re.search(r"\bGapID=([^\s}]+)", line, re.IGNORECASE)
                 text = re.search(r'\btext="([^"]+)"', line, re.IGNORECASE)
-                gap_script = re.search(
-                    r"\bGapScript=([^\s}]+)", line, re.IGNORECASE
-                )
+                gap_script = re.search(r"\bGapScript=([^\s}]+)", line, re.IGNORECASE)
                 if re.search(r"\bEndGap\b", line) and text:
                     if gap_id and not gap_id.group(1).startswith("<"):
                         gap_ids_by_name.setdefault(text.group(1), set()).add(
@@ -177,7 +195,9 @@ def parse_decompiled(
                             gap_script.group(1)
                         )
                 if gap_id and gap_script and not gap_id.group(1).startswith("<"):
-                    for nested_line in scripts.get(gap_script.group(1), "").splitlines():
+                    for nested_line in scripts.get(
+                        gap_script.group(1), ""
+                    ).splitlines():
                         nested_text = re.search(
                             r'\bEndGap\b[^\n}]*\btext="([^"]+)"',
                             nested_line,
@@ -200,10 +220,10 @@ def parse_decompiled(
                         )
                     )
                 ):
-                    start_scripts.setdefault(gap_id.group(1).casefold(), set()).add(root_script)
-                if depth == 0 and re.search(
-                    r"\b(?:StartGap|StartAirGap)\b", line
-                ):
+                    start_scripts.setdefault(gap_id.group(1).casefold(), set()).add(
+                        root_script
+                    )
+                if depth == 0 and re.search(r"\b(?:StartGap|StartAirGap)\b", line):
                     unkeyed_start_scripts.add(root_script)
                 continued = re.search(
                     r"\bcontinue\s*=\s*\{[^}]*\bGapID=([^\s}]+)",
@@ -211,9 +231,9 @@ def parse_decompiled(
                     re.IGNORECASE,
                 )
                 if depth <= 1 and continued and not continued.group(1).startswith("<"):
-                    start_scripts.setdefault(
-                        continued.group(1).casefold(), set()
-                    ).add(root_script)
+                    start_scripts.setdefault(continued.group(1).casefold(), set()).add(
+                        root_script
+                    )
                     if gap_id and not gap_id.group(1).startswith("<"):
                         continued_from_ids.setdefault(
                             continued.group(1).casefold(), set()
@@ -237,13 +257,19 @@ def parse_decompiled(
             for node in by_script.get(script, ()):
                 identity = semantic_tokens(node.get("node")) - {"start", "end"}
                 linked_ends = [
-                    end for end in end_nodes
+                    end
+                    for end in end_nodes
                     if end["index"] in node["links"] or node["index"] in end["links"]
                 ]
-                if node not in end_nodes and identity and any(
-                    identity & (semantic_tokens(end.get("node")) - {"start", "end"})
-                    for end in linked_ends
-                ) and node not in starts:
+                if (
+                    node not in end_nodes
+                    and identity
+                    and any(
+                        identity & (semantic_tokens(end.get("node")) - {"start", "end"})
+                        for end in linked_ends
+                    )
+                    and node not in starts
+                ):
                     starts.append(node)
         starts_by_name[name] = starts
     starts_by_gap_id = {
@@ -301,7 +327,11 @@ def snap_duplicate_coping(
     """Replace linked two-sided ramp origins with their closest coping points."""
     rail_nodes: dict[str, list[dict[str, object]]] = {}
     for node in nodes:
-        if node.get("class") == "RailNode" and node.get("cluster") and node.get("position"):
+        if (
+            node.get("class") == "RailNode"
+            and node.get("cluster")
+            and node.get("position")
+        ):
             rail_nodes.setdefault(str(node["cluster"]), []).append(node)
 
     snapped: list[tuple[dict[str, object], int]] = []
@@ -309,12 +339,9 @@ def snap_duplicate_coping(
     for left_index, (left, role) in enumerate(roots):
         for right_index in range(left_index + 1, len(roots)):
             right, right_role = roots[right_index]
-            if (
-                role != right_role
-                or (
-                    right.get("index") not in left.get("duplicate_peers", ())
-                    and left.get("index") not in right.get("duplicate_peers", ())
-                )
+            if role != right_role or (
+                right.get("index") not in left.get("duplicate_peers", ())
+                and left.get("index") not in right.get("duplicate_peers", ())
             ):
                 continue
             left_cluster = left.get("cluster")
@@ -322,10 +349,17 @@ def snap_duplicate_coping(
             if not left_cluster or not right_cluster or left_cluster == right_cluster:
                 continue
             candidates = (
-                (sum((a - b) ** 2 for a, b in zip(
-                    map(float, str(left_rail["position"]).split(",")),
-                    map(float, str(right_rail["position"]).split(",")),
-                )), left_rail, right_rail)
+                (
+                    sum(
+                        (a - b) ** 2
+                        for a, b in zip(
+                            map(float, str(left_rail["position"]).split(",")),
+                            map(float, str(right_rail["position"]).split(",")),
+                        )
+                    ),
+                    left_rail,
+                    right_rail,
+                )
                 for left_rail in rail_nodes.get(str(left_cluster), ())
                 for right_rail in rail_nodes.get(str(right_cluster), ())
             )
@@ -334,12 +368,17 @@ def snap_duplicate_coping(
                 continue
             replaced.update((left_index, right_index))
             for root, rail in ((left, closest[1]), (right, closest[2])):
-                snapped.append(({
-                    "node": root.get("node"),
-                    "class": root.get("class"),
-                    "cluster": root["cluster"],
-                    "position": rail["position"],
-                }, role))
+                snapped.append(
+                    (
+                        {
+                            "node": root.get("node"),
+                            "class": root.get("class"),
+                            "cluster": root["cluster"],
+                            "position": rail["position"],
+                        },
+                        role,
+                    )
+                )
 
     return [root for index, root in enumerate(roots) if index not in replaced] + snapped
 
@@ -390,7 +429,7 @@ def snap_paired_transfer_planes(
         for rail, cluster in rails:
             rail_x, rail_y, rail_z = map(float, str(rail["position"]).split(","))
             horizontal = (x - rail_x) ** 2 + (z - rail_z) ** 2
-            if horizontal <= horizontal_limit ** 2 and abs(y - rail_y) <= vertical_limit:
+            if horizontal <= horizontal_limit**2 and abs(y - rail_y) <= vertical_limit:
                 candidates.append((horizontal, {**rail, "cluster": cluster}))
         if not candidates:
             return roots
@@ -423,7 +462,11 @@ def infer_paired_cluster_endpoints(
     """Find nearby E/W or N/S rail-cluster pairs surrounding a bare trigger."""
     rails: dict[str, list[dict[str, object]]] = {}
     for node in nodes:
-        if node.get("class") == "RailNode" and node.get("cluster") and node.get("position"):
+        if (
+            node.get("class") == "RailNode"
+            and node.get("cluster")
+            and node.get("position")
+        ):
             rails.setdefault(str(node["cluster"]), []).append(node)
 
     groups: dict[str, dict[str, str]] = {}
@@ -447,7 +490,8 @@ def infer_paired_cluster_endpoints(
         candidates = []
         for siblings in groups.values():
             for first_direction, second_direction, axis in (
-                ("W", "E", 0), ("N", "S", 2)
+                ("W", "E", 0),
+                ("N", "S", 2),
             ):
                 if first_direction not in siblings or second_direction not in siblings:
                     continue
@@ -456,10 +500,12 @@ def infer_paired_cluster_endpoints(
                 first_rails = rails[first_cluster]
                 second_rails = rails[second_cluster]
                 first_center = sum(
-                    float(str(node["position"]).split(",")[axis]) for node in first_rails
+                    float(str(node["position"]).split(",")[axis])
+                    for node in first_rails
                 ) / len(first_rails)
                 second_center = sum(
-                    float(str(node["position"]).split(",")[axis]) for node in second_rails
+                    float(str(node["position"]).split(",")[axis])
+                    for node in second_rails
                 ) / len(second_rails)
                 if (first_center - point[axis]) * (second_center - point[axis]) > 0:
                     continue
@@ -467,9 +513,12 @@ def infer_paired_cluster_endpoints(
                 def closest(cluster_rails: list[dict[str, object]]):
                     return min(
                         (
-                            sum((a - b) ** 2 for a, b in zip(
-                                point, map(float, str(node["position"]).split(","))
-                            )),
+                            sum(
+                                (a - b) ** 2
+                                for a, b in zip(
+                                    point, map(float, str(node["position"]).split(","))
+                                )
+                            ),
                             node,
                         )
                         for node in cluster_rails
@@ -478,9 +527,12 @@ def infer_paired_cluster_endpoints(
                 first = closest(first_rails)
                 second = closest(second_rails)
                 if max(first[0], second[0]) <= limit_squared:
-                    candidates.append((first[0] + second[0], (
-                        (first_cluster, first[1]), (second_cluster, second[1])
-                    )))
+                    candidates.append(
+                        (
+                            first[0] + second[0],
+                            ((first_cluster, first[1]), (second_cluster, second[1])),
+                        )
+                    )
         if not candidates:
             continue
         for cluster, rail in min(candidates, key=lambda item: item[0])[1]:
@@ -488,13 +540,18 @@ def infer_paired_cluster_endpoints(
             if key in emitted:
                 continue
             emitted.add(key)
-            inferred.append(({
-                "node": None,
-                "class": None,
-                "cluster": cluster,
-                "position": rail["position"],
-                "rail_cluster": True,
-            }, role))
+            inferred.append(
+                (
+                    {
+                        "node": None,
+                        "class": None,
+                        "cluster": cluster,
+                        "position": rail["position"],
+                        "rail_cluster": True,
+                    },
+                    role,
+                )
+            )
     return inferred
 
 
@@ -506,21 +563,23 @@ def attach_aligned_clusters(
 ) -> list[tuple[dict[str, object], int]]:
     """Attach a bare trigger to uniquely aligned clustered environment geometry."""
     geometry = [
-        node for node in nodes
+        node
+        for node in nodes
         if node.get("class") == "EnvironmentObject"
         and node.get("cluster")
         and not str(node.get("node", "")).casefold().startswith("trg")
         and node.get("position")
     ]
     unclustered_geometry = [
-        node for node in nodes
+        node
+        for node in nodes
         if node.get("class") == "EnvironmentObject"
         and not node.get("cluster")
         and node.get("node")
         and node.get("position")
-        and not str(node["node"]).casefold().startswith(
-            ("collision", "particle", "trg", "trgp")
-        )
+        and not str(node["node"])
+        .casefold()
+        .startswith(("collision", "particle", "trg", "trgp"))
         and "shadow" not in str(node["node"]).casefold()
     ]
     attached = []
@@ -537,7 +596,8 @@ def attach_aligned_clusters(
         endpoint_tokens = semantic_tokens(endpoint.get("node"))
         if not current_cluster:
             aligned = [
-                node for node in unclustered_geometry
+                node
+                for node in unclustered_geometry
                 if (x - float(str(node["position"]).split(",")[0])) ** 2
                 + (z - float(str(node["position"]).split(",")[2])) ** 2
                 <= horizontal_limit * horizontal_limit
@@ -559,7 +619,8 @@ def attach_aligned_clusters(
             attached.append((endpoint, role))
             if role != 2:
                 aligned = [
-                    node for node in geometry
+                    node
+                    for node in geometry
                     if node.get("cluster") == current_cluster
                     and (x - float(str(node["position"]).split(",")[0])) ** 2
                     + (z - float(str(node["position"]).split(",")[2])) ** 2
@@ -581,7 +642,9 @@ def attach_aligned_clusters(
             key = str(node["cluster"])
             if key not in by_cluster or (horizontal, vertical) < by_cluster[key]:
                 by_cluster[key] = (horizontal, vertical)
-        candidates = sorted((distance, cluster) for cluster, distance in by_cluster.items())
+        candidates = sorted(
+            (distance, cluster) for cluster, distance in by_cluster.items()
+        )
         if (
             not candidates
             or candidates[0][0][0] > horizontal_limit * horizontal_limit
@@ -590,13 +653,18 @@ def attach_aligned_clusters(
         ):
             attached.append((endpoint, role))
             continue
-        attached.append(({
-            "node": None,
-            "class": None,
-            "cluster": candidates[0][1],
-            "position": endpoint["position"],
-            "source_node": endpoint.get("node"),
-        }, role))
+        attached.append(
+            (
+                {
+                    "node": None,
+                    "class": None,
+                    "cluster": candidates[0][1],
+                    "position": endpoint["position"],
+                    "source_node": endpoint.get("node"),
+                },
+                role,
+            )
+        )
     return attached
 
 
@@ -635,8 +703,10 @@ def attach_linked_launch_geometry(
     result = []
     for endpoint, role in roots:
         if (
-            role != 0 or endpoint.get("class") != "EnvironmentObject"
-            or endpoint.get("cluster") or not endpoint.get("position")
+            role != 0
+            or endpoint.get("class") != "EnvironmentObject"
+            or endpoint.get("cluster")
+            or not endpoint.get("position")
             or distance(endpoint, launch_rail) > launch_limit * launch_limit
         ):
             result.append((endpoint, role))
@@ -646,14 +716,19 @@ def attach_linked_launch_geometry(
             for candidate in gap_geometry
             if candidate.get("index") is not None
             and candidate.get("class") == "EnvironmentObject"
-            and candidate.get("node") and candidate.get("cluster")
+            and candidate.get("node")
+            and candidate.get("cluster")
             and any(
                 rail.get("class") == "RailNode"
                 and rail.get("cluster") == candidate.get("cluster")
                 and rail.get("position")
                 and distance(endpoint, rail) <= moving_limit * moving_limit
-                and len(semantic_tokens(candidate["node"]).intersection(
-                    semantic_tokens(rail.get("node")))) >= 2
+                and len(
+                    semantic_tokens(candidate["node"]).intersection(
+                        semantic_tokens(rail.get("node"))
+                    )
+                )
+                >= 2
                 for rail in nodes
             )
         }
@@ -699,7 +774,8 @@ def include_parameterized_render_targets(
             continue
         cluster = next(iter(clusters))
         visible = [
-            node for node in nodes
+            node
+            for node in nodes
             if node.get("class") == "EnvironmentObject"
             and node.get("cluster") == cluster
             and identity_tokens(node.get("node")) & tokens
@@ -724,33 +800,38 @@ def include_root_cluster_render_targets(
         cluster_tokens = semantic_tokens(endpoint["cluster"])
         if endpoint.get("paired_transfer"):
             bodies = [
-                node for node in nodes
+                node
+                for node in nodes
                 if node.get("class") == "EnvironmentObject"
                 and node.get("cluster") == endpoint["cluster"]
                 and cluster_tokens <= semantic_tokens(node.get("node"))
-                and not any(word in str(node.get("node", "")).casefold()
-                            for word in ("collision", "coping", "inviso", "shadow"))
+                and not any(
+                    word in str(node.get("node", "")).casefold()
+                    for word in ("collision", "coping", "inviso", "shadow")
+                )
             ]
             if len(bodies) == 1:
                 added.append((bodies[0], 2))
                 continue
             surfaces = [
-                node for node in nodes
+                node
+                for node in nodes
                 if node.get("class") == "EnvironmentObject"
                 and node.get("cluster") == endpoint["cluster"]
                 and identity_tokens(node.get("node"))
-                    & {"ramp", "qtr", "tranny", "bowl"}
+                & {"ramp", "qtr", "tranny", "bowl"}
                 and not identity_tokens(node.get("node"))
-                    & {"back", "beam", "brace", "coping", "deck"}
-                and not str(node.get("node", "")).casefold().startswith(
-                    ("collision", "inviso", "trg", "trgp")
-                )
+                & {"back", "beam", "brace", "coping", "deck"}
+                and not str(node.get("node", ""))
+                .casefold()
+                .startswith(("collision", "inviso", "trg", "trgp"))
             ]
             if surfaces:
                 added.extend((node, 2) for node in surfaces)
                 continue
         visible = [
-            node for node in nodes
+            node
+            for node in nodes
             if node.get("class") == "EnvironmentObject"
             and node.get("cluster") == endpoint["cluster"]
             and semantic_tokens(node.get("node")) & endpoint_tokens
@@ -762,7 +843,8 @@ def include_root_cluster_render_targets(
         if len(visible) > 1:
             if "qtr" in identity_tokens(endpoint["cluster"]):
                 visible = [
-                    node for node in visible
+                    node
+                    for node in visible
                     if "qtr" in identity_tokens(node.get("node"))
                 ]
                 added.extend((node, 2) for node in visible)
@@ -775,13 +857,15 @@ def include_root_cluster_render_targets(
                 added.extend((node, 2) for node in visible)
                 continue
             precise = [
-                node for node in visible
+                node
+                for node in visible
                 if len(semantic_tokens(node.get("node")) & endpoint_tokens) >= 2
             ]
             if precise:
                 visible = precise
         bodies = [
-            node for node in visible
+            node
+            for node in visible
             if "coping" not in str(node.get("node", "")).casefold()
         ]
         if len(visible) == 1 or len(bodies) == 1 and len(bodies) < len(visible):
@@ -803,15 +887,17 @@ def include_semantic_render_targets(
             continue
         numbers = set(re.findall(r"\d+", str(endpoint.get("node"))))
         candidates = [
-            node for node in nodes
+            node
+            for node in nodes
             if node is not endpoint
             and node.get("class") == "EnvironmentObject"
-            and node.get("node") and node.get("position")
+            and node.get("node")
+            and node.get("position")
             and len(tokens & semantic_tokens(node["node"])) >= 2
             and (not numbers or numbers == set(re.findall(r"\d+", str(node["node"]))))
-            and not str(node["node"]).casefold().startswith(
-                ("collision", "inviso", "particle", "trg", "trgp")
-            )
+            and not str(node["node"])
+            .casefold()
+            .startswith(("collision", "inviso", "particle", "trg", "trgp"))
             and "shadow" not in str(node["node"]).casefold()
         ]
         if len(candidates) == 1:
@@ -825,11 +911,23 @@ def include_reviewed_highlight_overrides(
     overrides: dict[str, object],
 ) -> list[tuple[dict[str, object], int]]:
     """Add exact tint and marker objects explicitly reviewed against the level QB."""
-    added = [] if overrides.get("replace_auto") else [
-        root for root in roots
-        if not (overrides.get("replace_tint") and root[1] == 2)
-    ]
-    for kind, role in (("tint", 4 if overrides.get("no_markers") else 2), ("markers", 3)):
+    excluded_clusters = set(overrides.get("exclude_clusters", ()))
+    added = (
+        []
+        if overrides.get("replace_auto")
+        else [
+            root
+            for root in roots
+            if root[0].get("cluster") not in excluded_clusters
+            and not (overrides.get("replace_tint") and root[1] == 2)
+        ]
+    )
+    # a launch surface tint does not replace a rail in the same cluster
+    for kind, role in (
+        ("launch", 0),
+        ("tint", 4 if overrides.get("no_markers") else 2),
+        ("markers", 3),
+    ):
         for name in overrides.get(kind, ()):
             matches = [node for node in nodes if node.get("node") == name]
             if len(matches) != 1:
@@ -847,16 +945,25 @@ def include_reviewed_highlight_overrides(
         first, second = indices[0][0], indices[1][0]
         clusters = {nodes[first].get("cluster"), nodes[second].get("cluster")}
         path = rail_path(
-            nodes, first, second,
-            str(nodes[first]["cluster"])
-            if len(clusters) == 1 and None not in clusters else None,
+            nodes,
+            first,
+            second,
+            (
+                str(nodes[first]["cluster"])
+                if len(clusters) == 1 and None not in clusters
+                else None
+            ),
         )
-        root_index = next((
-            index for index, (root, _) in enumerate(added)
-            if root.get("class") == "RailNode"
-            and root.get("node") in {nodes[item].get("node") for item in path}
-            and not root.get("rail_path")
-        ), None)
+        root_index = next(
+            (
+                index
+                for index, (root, _) in enumerate(added)
+                if root.get("class") == "RailNode"
+                and root.get("node") in {nodes[item].get("node") for item in path}
+                and not root.get("rail_path")
+            ),
+            None,
+        )
         if not path:
             raise ValueError(f"reviewed rail path {names!r} is not connected")
         if root_index is None:
@@ -880,14 +987,16 @@ def include_scoring_render_targets(
     if not clusters or not tokens:
         return roots
     candidates = [
-        node for node in nodes
+        node
+        for node in nodes
         if node.get("class") == "EnvironmentObject"
         and node.get("cluster") in clusters
-        and node.get("node") and node.get("position")
+        and node.get("node")
+        and node.get("position")
         and tokens & semantic_tokens(node["node"])
-        and not str(node["node"]).casefold().startswith(
-            ("collision", "inviso", "particle", "trg", "trgp")
-        )
+        and not str(node["node"])
+        .casefold()
+        .startswith(("collision", "inviso", "particle", "trg", "trgp"))
         and "shadow" not in str(node["node"]).casefold()
     ]
     return [*roots, (candidates[0], 2)] if len(candidates) == 1 else roots
@@ -901,7 +1010,8 @@ def include_named_moving_objects(
     """Add one uniquely named moving vehicle as a live marker target."""
     gap_tokens = semantic_tokens(gap_name)
     matches = [
-        node for node in nodes
+        node
+        for node in nodes
         if str(node.get("class", "")).casefold() == "vehicle"
         and node.get("node")
         and node.get("position")
@@ -917,8 +1027,11 @@ def rail_path(
     """Return the shortest undirected QB Links path inside one rail cluster."""
     neighbors: dict[int, set[int]] = {}
     for index, node in enumerate(nodes):
-        if (node.get("class") != "RailNode"
-                or cluster is not None and node.get("cluster") != cluster):
+        if (
+            node.get("class") != "RailNode"
+            or cluster is not None
+            and node.get("cluster") != cluster
+        ):
             continue
         for linked in node.get("links", ()):
             if (
@@ -948,8 +1061,10 @@ def focus_connected_rail_near_starts(
 ) -> list[tuple[dict[str, object], int]]:
     """Use the connected rail edge nearest explicit launch geometry."""
     starts = [
-        endpoint for endpoint, role in roots
-        if role == 0 and endpoint.get("class") == "EnvironmentObject"
+        endpoint
+        for endpoint, role in roots
+        if role == 0
+        and endpoint.get("class") == "EnvironmentObject"
         and endpoint.get("position")
     ]
     start_clusters = {endpoint.get("cluster") for endpoint in starts}
@@ -962,9 +1077,18 @@ def focus_connected_rail_near_starts(
     def distance_to_segment(value, start, end):
         delta = tuple(end[axis] - start[axis] for axis in range(3))
         length = sum(component * component for component in delta)
-        amount = 0.0 if length == 0 else max(0.0, min(1.0, sum(
-            (value[axis] - start[axis]) * delta[axis] for axis in range(3)
-        ) / length))
+        amount = (
+            0.0
+            if length == 0
+            else max(
+                0.0,
+                min(
+                    1.0,
+                    sum((value[axis] - start[axis]) * delta[axis] for axis in range(3))
+                    / length,
+                ),
+            )
+        )
         closest = tuple(start[axis] + amount * delta[axis] for axis in range(3))
         return sum((value[axis] - closest[axis]) ** 2 for axis in range(3)), closest
 
@@ -1003,13 +1127,18 @@ def focus_connected_rail_near_starts(
                 continue
             cluster = nodes[left].get("cluster")
             if (
-                not cluster or cluster in start_clusters
+                not cluster
+                or cluster in start_clusters
                 or nodes[right].get("cluster") != cluster
             ):
                 continue
             best = min(
-                (distance_to_segment(point(start), point(nodes[left]), point(nodes[right]))
-                 for start in starts),
+                (
+                    distance_to_segment(
+                        point(start), point(nodes[left]), point(nodes[right])
+                    )
+                    for start in starts
+                ),
                 key=lambda candidate: candidate[0],
             )
             candidates.append((best[0], left, right, cluster, best[1]))
@@ -1018,8 +1147,11 @@ def focus_connected_rail_near_starts(
             continue
         best = min(candidates, key=lambda candidate: candidate[0])
         same_cluster = min(
-            (candidate for candidate in candidates
-             if candidate[3] == endpoint.get("cluster")),
+            (
+                candidate
+                for candidate in candidates
+                if candidate[3] == endpoint.get("cluster")
+            ),
             default=None,
             key=lambda candidate: candidate[0],
         )
@@ -1047,8 +1179,10 @@ def inherit_chained_launch_geometry(
     inherited = []
     for endpoint, role in roots:
         if (
-            role != 0 or endpoint.get("class") != "EnvironmentObject"
-            or endpoint.get("cluster") or endpoint.get("index") is None
+            role != 0
+            or endpoint.get("class") != "EnvironmentObject"
+            or endpoint.get("cluster")
+            or endpoint.get("index") is None
         ):
             inherited.append((endpoint, role))
             continue
@@ -1058,10 +1192,14 @@ def inherit_chained_launch_geometry(
             if any(end.get("index") == endpoint.get("index") for end in ends)
             for start in starts_by_name.get(name, ())
             if start.get("class") == "EnvironmentObject"
-            and start.get("cluster") and start.get("index") is not None
+            and start.get("cluster")
+            and start.get("index") is not None
         }
-        inherited.append((next(iter(candidates.values())), role)
-                         if len(candidates) == 1 else (endpoint, role))
+        inherited.append(
+            (next(iter(candidates.values())), role)
+            if len(candidates) == 1
+            else (endpoint, role)
+        )
     return inherited
 
 
@@ -1071,12 +1209,20 @@ def include_chained_rail_route(
     nodes: list[dict[str, object]],
 ) -> list[tuple[dict[str, object], int]]:
     """Keep exact rail components for a gap continued from a predecessor gap."""
-    starts = {endpoint.get("index"): endpoint for endpoint, role in roots
-              if role == 0 and endpoint.get("class") == "RailNode"
-              and endpoint.get("index") is not None}
-    ends = {endpoint.get("index"): endpoint for endpoint, role in roots
-            if role == 1 and endpoint.get("class") == "RailNode"
-            and endpoint.get("index") is not None}
+    starts = {
+        endpoint.get("index"): endpoint
+        for endpoint, role in roots
+        if role == 0
+        and endpoint.get("class") == "RailNode"
+        and endpoint.get("index") is not None
+    }
+    ends = {
+        endpoint.get("index"): endpoint
+        for endpoint, role in roots
+        if role == 1
+        and endpoint.get("class") == "RailNode"
+        and endpoint.get("index") is not None
+    }
     if len(starts) != 1 or len(ends) != 1:
         return roots
     start_index, start = next(iter(starts.items()))
@@ -1088,10 +1234,14 @@ def include_chained_rail_route(
         cluster = nodes[index].get("cluster")
         path = [index]
         while True:
-            links = [linked for linked in nodes[path[-1]].get("links", ())
-                     if linked < len(nodes) and linked not in path
-                     and nodes[linked].get("class") == "RailNode"
-                     and nodes[linked].get("cluster") == cluster]
+            links = [
+                linked
+                for linked in nodes[path[-1]].get("links", ())
+                if linked < len(nodes)
+                and linked not in path
+                and nodes[linked].get("class") == "RailNode"
+                and nodes[linked].get("cluster") == cluster
+            ]
             if len(links) != 1:
                 return tuple(path)
             path.append(links[0])
@@ -1133,12 +1283,20 @@ def focus_disconnected_rail_transfer(
     max_transfer: float = 1200.0,
 ) -> list[tuple[dict[str, object], int]]:
     """Mark the directed launch rail and nearest disconnected landing edge."""
-    starts = {endpoint.get("index"): endpoint for endpoint, role in roots
-              if role == 0 and endpoint.get("class") == "RailNode"
-              and endpoint.get("index") is not None}
-    ends = {endpoint.get("index"): endpoint for endpoint, role in roots
-            if role == 1 and endpoint.get("class") == "RailNode"
-            and endpoint.get("index") is not None}
+    starts = {
+        endpoint.get("index"): endpoint
+        for endpoint, role in roots
+        if role == 0
+        and endpoint.get("class") == "RailNode"
+        and endpoint.get("index") is not None
+    }
+    ends = {
+        endpoint.get("index"): endpoint
+        for endpoint, role in roots
+        if role == 1
+        and endpoint.get("class") == "RailNode"
+        and endpoint.get("index") is not None
+    }
     if len(starts) != 1 or len(ends) != 1:
         return roots
     start_index, start_root = next(iter(starts.items()))
@@ -1146,8 +1304,11 @@ def focus_disconnected_rail_transfer(
 
     launch_path = [int(start_index)]
     while True:
-        links = [linked for linked in nodes[launch_path[-1]].get("links", ())
-                 if linked < len(nodes) and nodes[linked].get("class") == "RailNode"]
+        links = [
+            linked
+            for linked in nodes[launch_path[-1]].get("links", ())
+            if linked < len(nodes) and nodes[linked].get("class") == "RailNode"
+        ]
         if len(links) != 1 or links[0] in launch_path:
             break
         launch_path.append(links[0])
@@ -1185,18 +1346,26 @@ def focus_disconnected_rail_transfer(
         return tuple(map(float, str(nodes[index]["position"]).split(",")))
 
     launch = point(launch_path[-1])
-    target = min(end_component, key=lambda index: sum(
-        (left - right) ** 2 for left, right in zip(launch, point(index))))
+    target = min(
+        end_component,
+        key=lambda index: sum(
+            (left - right) ** 2 for left, right in zip(launch, point(index))
+        ),
+    )
     if target == end_index:
         return roots
     distance = sum((left - right) ** 2 for left, right in zip(launch, point(target)))
     start_cluster = nodes[int(start_index)].get("cluster")
     target_cluster = nodes[target].get("cluster")
-    target_links = [linked for linked in nodes[target].get("links", ())
-                    if linked in end_component]
+    target_links = [
+        linked for linked in nodes[target].get("links", ()) if linked in end_component
+    ]
     if (
-        distance > max_transfer * max_transfer or len(target_links) != 1
-        or not start_cluster or not target_cluster or start_cluster == target_cluster
+        distance > max_transfer * max_transfer
+        or len(target_links) != 1
+        or not start_cluster
+        or not target_cluster
+        or start_cluster == target_cluster
         or len(semantic_tokens(start_cluster) & semantic_tokens(target_cluster)) < 2
     ):
         return roots
@@ -1205,8 +1374,18 @@ def focus_disconnected_rail_transfer(
     start["rail_path"] = tuple(launch_path)
     end = dict(nodes[target])
     return [
-        (start if role == 0 and endpoint.get("index") == start_index else
-         end if role == 1 and endpoint.get("index") == end_index else endpoint, role)
+        (
+            (
+                start
+                if role == 0 and endpoint.get("index") == start_index
+                else (
+                    end
+                    if role == 1 and endpoint.get("index") == end_index
+                    else endpoint
+                )
+            ),
+            role,
+        )
         for endpoint, role in roots
     ]
 
@@ -1252,7 +1431,8 @@ def infer_linked_rail_span(
     for first_index, first in enumerate(nodes):
         cluster = first.get("cluster")
         if (
-            first.get("class") != "RailNode" or not cluster
+            first.get("class") != "RailNode"
+            or not cluster
             or not first_tokens.intersection(semantic_tokens(cluster))
         ):
             continue
@@ -1275,12 +1455,14 @@ def infer_linked_rail_span(
                 continue
             path = rail_path(nodes, first_index, second_index, str(cluster))
             if path:
-                candidates.append((
-                    first_distance + second_distance,
-                    first_index,
-                    second_index,
-                    path,
-                ))
+                candidates.append(
+                    (
+                        first_distance + second_distance,
+                        first_index,
+                        second_index,
+                        path,
+                    )
+                )
     if not candidates:
         return roots
 
@@ -1291,7 +1473,9 @@ def infer_linked_rail_span(
         replacement["rail_path"] = tuple(path)
         replacements.append((replacement, role))
     replaced = {item[0] for item in bare}
-    return [root for index, root in enumerate(roots) if index not in replaced] + replacements
+    return [
+        root for index, root in enumerate(roots) if index not in replaced
+    ] + replacements
 
 
 def infer_rail_render_target(
@@ -1320,10 +1504,18 @@ def infer_rail_render_target(
         delta_x = end[0] - start[0]
         delta_z = end[2] - start[2]
         length = delta_x * delta_x + delta_z * delta_z
-        amount = 0.0 if length == 0 else max(0.0, min(1.0, (
-            (value[0] - start[0]) * delta_x
-            + (value[2] - start[2]) * delta_z
-        ) / length))
+        amount = (
+            0.0
+            if length == 0
+            else max(
+                0.0,
+                min(
+                    1.0,
+                    ((value[0] - start[0]) * delta_x + (value[2] - start[2]) * delta_z)
+                    / length,
+                ),
+            )
+        )
         x = start[0] + amount * delta_x
         y = start[1] + amount * (end[1] - start[1])
         z = start[2] + amount * delta_z
@@ -1346,7 +1538,10 @@ def infer_rail_render_target(
             (distance_to_segment(point(node), start, end) for start, end in segments),
             key=lambda distance: distance[0],
         )
-        if horizontal <= horizontal_limit * horizontal_limit and vertical <= vertical_limit:
+        if (
+            horizontal <= horizontal_limit * horizontal_limit
+            and vertical <= vertical_limit
+        ):
             candidates.append((horizontal, vertical, -len(shared), node))
     if len(candidates) != 1:
         return None
@@ -1362,7 +1557,9 @@ def load_route_sources(
         level, separator, filename = spec.partition("=")
         if not separator or not level or not filename:
             raise ValueError(f"invalid --level-source {spec!r}; expected LEVEL=FILE")
-        routes[level] = parse_decompiled(Path(filename), script_sources.get(level, ()))[0]
+        routes[level] = parse_decompiled(Path(filename), script_sources.get(level, ()))[
+            0
+        ]
     return routes
 
 
@@ -1410,14 +1607,21 @@ def fallback_markers(
             continue
         positions = [
             tuple(float(value) for value in root["position"].split(","))
-            for root in roots if root.get("position")
+            for root in roots
+            if root.get("position")
         ]
         if not positions:
             continue
-        markers.append((gap["checksum"], *(
-            sum(position[axis] for position in positions) / len(positions)
-            for axis in range(3)
-        ), key[1]))
+        markers.append(
+            (
+                gap["checksum"],
+                *(
+                    sum(position[axis] for position in positions) / len(positions)
+                    for axis in range(3)
+                ),
+                key[1],
+            )
+        )
         covered.add(key)
     return markers
 
@@ -1435,7 +1639,9 @@ def main() -> None:
         metavar="LEVEL=FILE",
         help="repeat for each level to generate one combined table",
     )
-    parser.add_argument("--script-source", action="append", default=[], metavar="LEVEL=FILE")
+    parser.add_argument(
+        "--script-source", action="append", default=[], metavar="LEVEL=FILE"
+    )
     parser.add_argument(
         "--merge-existing",
         action="store_true",
@@ -1446,9 +1652,9 @@ def main() -> None:
 
     report = json.loads(args.report.read_text(encoding="utf-8"))
     reviewed_targets = json.loads(
-        Path(__file__).with_name("gap_highlight_targets.json").read_text(
-            encoding="utf-8"
-        )
+        Path(__file__)
+        .with_name("gap_highlight_targets.json")
+        .read_text(encoding="utf-8")
     )
     script_sources = load_script_sources(args.script_source)
     route_sources = load_route_sources(args.level_source, script_sources)
@@ -1473,7 +1679,9 @@ def main() -> None:
             end_roots = [
                 endpoint
                 for route in gap.get("routes", ())
-                for endpoint in route_data.get("callers", {}).get(route.get("script"), ())
+                for endpoint in route_data.get("callers", {}).get(
+                    route.get("script"), ()
+                )
             ]
         if not end_roots:
             end_roots = gap.get("endpoint_roots", gap.get("endpoint_roots_sample", ()))
@@ -1491,40 +1699,45 @@ def main() -> None:
             for route in gap.get("routes", ())
             for endpoint in route.get("start_roots", ())
         )
-        roots.extend(
-            (endpoint, 0)
-            for endpoint in start_roots
-        )
+        roots.extend((endpoint, 0) for endpoint in start_roots)
         start_clusters = {
-            endpoint.get("cluster") for endpoint in start_roots
+            endpoint.get("cluster")
+            for endpoint in start_roots
             if endpoint.get("cluster")
         }
         if len(start_clusters) == 1:
             start_cluster = next(iter(start_clusters))
             cluster_nodes = [
-                node for node in route_data["nodes"]
+                node
+                for node in route_data["nodes"]
                 if node.get("cluster") == start_cluster
             ]
             if any(node.get("class") == "BouncyObject" for node in cluster_nodes):
                 focus = [
-                    node for node in cluster_nodes
+                    node
+                    for node in cluster_nodes
                     if node.get("class") != "RailNode"
                     and not str(node.get("node", "")).startswith("#")
-                    and semantic_tokens(node.get("node")) & semantic_tokens(start_cluster)
+                    and semantic_tokens(node.get("node"))
+                    & semantic_tokens(start_cluster)
                 ]
                 if focus:
                     roots = [(endpoint, 0) for endpoint in start_roots]
                     roots.extend((endpoint, 2) for endpoint in focus)
         roots = inherit_chained_launch_geometry(
-            roots, route_data["starts"], route_data["ends"])
+            roots, route_data["starts"], route_data["ends"]
+        )
         roots = include_chained_rail_route(
-            roots, [
+            roots,
+            [
                 endpoint
                 for gap_id in gap.get("gap_ids", ())
-                for endpoint in route_data.get(
-                    "predecessor_starts_by_gap_id", {}).get(
-                        str(gap_id).casefold(), ())
-            ], route_data["nodes"])
+                for endpoint in route_data.get("predecessor_starts_by_gap_id", {}).get(
+                    str(gap_id).casefold(), ()
+                )
+            ],
+            route_data["nodes"],
+        )
         roots = focus_connected_rail_near_starts(roots, route_data["nodes"])
         roots = focus_disconnected_rail_transfer(roots, route_data["nodes"])
         roots = snap_duplicate_coping(roots, route_data["nodes"])
@@ -1556,13 +1769,15 @@ def main() -> None:
                 target
                 for route in gap.get("routes", ())
                 for target in route_data.get("call_targets", {}).get(
-                    route.get("script"), ())
+                    route.get("script"), ()
+                )
             },
         )
         roots = include_named_moving_objects(roots, route_data["nodes"], gap["name"])
         roots = include_semantic_render_targets(roots, route_data["nodes"])
         roots = include_scoring_render_targets(
-            roots, route_data["nodes"],
+            roots,
+            route_data["nodes"],
             route_data.get("score_targets", {}).get(gap["name"], set()),
         )
         roots = include_root_cluster_render_targets(roots, route_data["nodes"])
@@ -1579,39 +1794,54 @@ def main() -> None:
         seen: set[tuple[object, int, object]] = set()
         for endpoint, role in roots:
             key = (
-                endpoint.get("node") or endpoint.get("source_node")
+                endpoint.get("node")
+                or endpoint.get("source_node")
                 or endpoint.get("cluster"),
                 role,
-                endpoint.get("position")
-                if not endpoint.get("node") and not endpoint.get("source_node")
-                else None,
+                (
+                    endpoint.get("position")
+                    if not endpoint.get("node") and not endpoint.get("source_node")
+                    else None
+                ),
             )
             if key in seen or not endpoint.get("position"):
                 continue
             seen.add(key)
             position = tuple(float(value) for value in endpoint["position"].split(","))
-            endpoints.append((
-                gap["checksum"],
-                qb_checksum(endpoint["node"]),
-                qb_checksum(endpoint["cluster"]),
-                qb_checksum(
-                    None if endpoint.get("class") == "EnvironmentObject"
-                    and not endpoint.get("node") and endpoint.get("cluster")
-                    else endpoint["class"]
-                ),
-                role,
-                *position,
-                LEVEL_IDS[level],
-            ))
+            endpoints.append(
+                (
+                    gap["checksum"],
+                    qb_checksum(endpoint["node"]),
+                    qb_checksum(endpoint["cluster"]),
+                    qb_checksum(
+                        None
+                        if endpoint.get("class") == "EnvironmentObject"
+                        and not endpoint.get("node")
+                        and endpoint.get("cluster")
+                        else endpoint["class"]
+                    ),
+                    role,
+                    *position,
+                    LEVEL_IDS[level],
+                )
+            )
             if endpoint.get("class") == "RailNode" and endpoint.get("cluster"):
-                rail_clusters.setdefault((level, gap["checksum"]), set()).add(endpoint["cluster"])
+                rail_clusters.setdefault((level, gap["checksum"]), set()).add(
+                    endpoint["cluster"]
+                )
                 if endpoint.get("node"):
-                    rail_endpoints.setdefault((level, gap["checksum"]), []).append((
-                        str(endpoint["node"]), str(endpoint["cluster"]), role,
-                        tuple(endpoint.get("rail_path", ())),
-                    ))
+                    rail_endpoints.setdefault((level, gap["checksum"]), []).append(
+                        (
+                            str(endpoint["node"]),
+                            str(endpoint["cluster"]),
+                            role,
+                            tuple(endpoint.get("rail_path", ())),
+                        )
+                    )
             if endpoint.get("rail_cluster"):
-                rail_clusters.setdefault((level, gap["checksum"]), set()).add(endpoint["cluster"])
+                rail_clusters.setdefault((level, gap["checksum"]), set()).add(
+                    endpoint["cluster"]
+                )
 
     rail_segments: list[tuple[int, float, float, float, float, float, float]] = []
     seen_segments: set[tuple[int, int, int]] = set()
@@ -1621,7 +1851,8 @@ def main() -> None:
         path_clusters = {cluster for _, cluster, _, path in explicit if path}
         path_edges = {
             (min(left, right), max(left, right))
-            for _, _, _, path in explicit if path
+            for _, _, _, path in explicit
+            if path
             for left, right in zip(path, path[1:])
         }
         alternative_clusters = {
@@ -1631,12 +1862,14 @@ def main() -> None:
             if sum(
                 endpoint_cluster == cluster and endpoint_role == role
                 for _, endpoint_cluster, endpoint_role, _ in explicit
-            ) >= 2
+            )
+            >= 2
             and cluster not in path_clusters
         }
         alternative_endpoints = {
             cluster: {
-                endpoint for endpoint, endpoint_cluster, _, _ in explicit
+                endpoint
+                for endpoint, endpoint_cluster, _, _ in explicit
                 if endpoint_cluster == cluster
             }
             for cluster in alternative_clusters
@@ -1648,17 +1881,25 @@ def main() -> None:
                 if key in seen_segments:
                     continue
                 seen_segments.add(key)
-                start = tuple(float(value) for value in str(nodes[left]["position"]).split(","))
-                end = tuple(float(value) for value in str(nodes[right]["position"]).split(","))
+                start = tuple(
+                    float(value) for value in str(nodes[left]["position"]).split(",")
+                )
+                end = tuple(
+                    float(value) for value in str(nodes[right]["position"]).split(",")
+                )
                 rail_segments.append((gap, *start, *end, LEVEL_IDS[level]))
         for endpoint_name, cluster, _, path in explicit:
             if path:
                 continue
-            index = next((
-                index for index, node in enumerate(nodes)
-                if node.get("node") == endpoint_name
-                and node.get("cluster") == cluster
-            ), None)
+            index = next(
+                (
+                    index
+                    for index, node in enumerate(nodes)
+                    if node.get("node") == endpoint_name
+                    and node.get("cluster") == cluster
+                ),
+                None,
+            )
             if index is None:
                 continue
             for link in nodes[index]["links"]:
@@ -1673,8 +1914,12 @@ def main() -> None:
                 key = (gap, min(index, link), max(index, link))
                 if key in seen_segments:
                     continue
-                start = tuple(float(value) for value in str(nodes[index]["position"]).split(","))
-                end = tuple(float(value) for value in str(linked["position"]).split(","))
+                start = tuple(
+                    float(value) for value in str(nodes[index]["position"]).split(",")
+                )
+                end = tuple(
+                    float(value) for value in str(linked["position"]).split(",")
+                )
                 if not is_local_rail_link(start, end, 2000.0):
                     continue
                 direct_edge_clusters.add(cluster)
@@ -1689,7 +1934,9 @@ def main() -> None:
                 if link >= len(nodes):
                     continue
                 linked = nodes[link]
-                if linked.get("class") != "RailNode" or linked.get("cluster") != node.get("cluster"):
+                if linked.get("class") != "RailNode" or linked.get(
+                    "cluster"
+                ) != node.get("cluster"):
                     continue
                 if (
                     node.get("cluster") in alternative_clusters
@@ -1706,12 +1953,17 @@ def main() -> None:
                 if key in seen_segments:
                     continue
                 seen_segments.add(key)
-                start = tuple(float(value) for value in str(node["position"]).split(","))
-                end = tuple(float(value) for value in str(linked["position"]).split(","))
+                start = tuple(
+                    float(value) for value in str(node["position"]).split(",")
+                )
+                end = tuple(
+                    float(value) for value in str(linked["position"]).split(",")
+                )
                 rail_segments.append((gap, *start, *end, LEVEL_IDS[level]))
 
     endpoint_lines = [
-        "    {0x%08xu, 0x%08xu, 0x%08xu, 0x%08xu, %du, %.6ff, %.6ff, %.6ff, %du}," % endpoint
+        "    {0x%08xu, 0x%08xu, 0x%08xu, 0x%08xu, %du, %.6ff, %.6ff, %.6ff, %du},"
+        % endpoint
         for endpoint in endpoints
     ]
     rail_lines = [
@@ -1730,7 +1982,8 @@ def main() -> None:
 
     lines = [
         "// Generated by tools/make_gap_highlights.py from reviewed QB evidence.",
-        "constexpr std::array<GapHighlightEndpoint, %d> kGapHighlightEndpoints{{" % len(endpoint_lines),
+        "constexpr std::array<GapHighlightEndpoint, %d> kGapHighlightEndpoints{{"
+        % len(endpoint_lines),
     ]
     lines.extend(endpoint_lines)
     lines.append("}};")
@@ -1745,14 +1998,17 @@ def main() -> None:
         covered = {
             (int(match.group(1), 16), int(match.group(2)))
             for line in endpoint_lines
-            if (match := re.match(
-                r"\s*\{0x([0-9a-f]{8})u,.*?,\s*(\d+)u\},$", line))
+            if (match := re.match(r"\s*\{0x([0-9a-f]{8})u,.*?,\s*(\d+)u\},$", line))
         }
         markers = fallback_markers(report, covered)
         fallback = [
             "// Generated fallback crosses from reviewed QB endpoint evidence.",
-            "constexpr std::array<GapHighlightEndpoint, %d> kGapFallbackMarkers{{" % len(markers),
-            *("    {0x%08xu, 0u, 0u, 0u, 0u, %.6ff, %.6ff, %.6ff, %du}," % marker for marker in markers),
+            "constexpr std::array<GapHighlightEndpoint, %d> kGapFallbackMarkers{{"
+            % len(markers),
+            *(
+                "    {0x%08xu, 0u, 0u, 0u, 0u, %.6ff, %.6ff, %.6ff, %du}," % marker
+                for marker in markers
+            ),
             "}};",
         ]
         args.fallback_output.write_text("\n".join(fallback) + "\n", encoding="utf-8")

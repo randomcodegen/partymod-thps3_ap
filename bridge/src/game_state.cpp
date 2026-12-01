@@ -17,6 +17,8 @@
 
 namespace {
 
+using thps3_ap::CheckProgress;
+
 std::atomic_bool g_has_state = false;
 std::atomic<std::uint32_t> g_unlocked_level_mask = 0;
 std::atomic<std::uint32_t> g_received_stat_point_item_count = 0;
@@ -40,13 +42,10 @@ std::array<std::atomic<std::uint32_t>, 9> g_checked_stat_point_masks{};
 std::array<std::atomic_bool, 9> g_checked_decks{};
 std::array<std::atomic<std::uint32_t>, 9> g_checked_objective_masks{};
 std::array<std::atomic<std::uint32_t>, 9> g_unlocked_objective_masks{};
-std::array<std::atomic<std::uint32_t>, 9> g_available_objective_location_masks{};
-std::array<std::atomic<std::uint32_t>, 9> g_active_objective_counts{};
+std::array<std::atomic<CheckProgress>, 9> g_objective_progress{};
 std::array<std::atomic<std::uint32_t>, 9> g_checked_item_counts{};
 std::array<std::atomic<std::uint32_t>, 9> g_active_item_counts{};
-std::array<std::atomic<std::uint32_t>, 9> g_checked_gap_counts{};
-std::array<std::atomic<std::uint32_t>, 9> g_in_logic_gap_counts{};
-std::array<std::atomic<std::uint32_t>, 9> g_active_gap_counts{};
+std::array<std::atomic<CheckProgress>, 9> g_gap_progress{};
 std::mutex g_connection_error_mutex;
 std::string g_connection_error;
 
@@ -160,13 +159,19 @@ std::uint32_t SkaterProfileIndexForKey(std::string_view key) {
     return std::numeric_limits<std::uint32_t>::max();
 }
 
+CheckProgress ReadCheckProgress(const Json::Value& entry) {
+    const auto total = Unsigned(entry, "total");
+    const auto checked = std::min(Unsigned(entry, "checked"), total);
+    const auto possible = std::clamp(Unsigned(entry, "in_logic"), checked, total);
+    return {checked, possible, total};
+}
+
 void ParseCareerChecks(const Json::Value& payload) {
     std::array<std::uint32_t, kLevels.size()> stat_point_masks{};
     std::array<bool, kLevels.size()> checked_decks{};
     std::array<std::uint32_t, kLevels.size()> objective_masks{};
     std::array<std::uint32_t, kLevels.size()> unlocked_objective_masks{};
-    std::array<std::uint32_t, kLevels.size()> available_objective_location_masks{};
-    std::array<std::uint32_t, kLevels.size()> active_objective_counts{};
+    std::array<CheckProgress, kLevels.size()> objective_progress{};
     std::array<std::uint32_t, kLevels.size()> checked_item_counts{};
     std::array<std::uint32_t, kLevels.size()> active_item_counts{};
 
@@ -189,9 +194,7 @@ void ParseCareerChecks(const Json::Value& payload) {
                 Unsigned(entry, "objectives") & owned_objectives;
             unlocked_objective_masks[index] =
                 Unsigned(entry, "objective_access") & owned_objectives;
-            available_objective_location_masks[index] =
-                Unsigned(entry, "objective_location_access") & owned_objectives;
-            active_objective_counts[index] = Unsigned(entry, "objective_total");
+            objective_progress[index] = ReadCheckProgress(entry["objective_progress"]);
             checked_item_counts[index] = Unsigned(entry, "items_checked");
             active_item_counts[index] = Unsigned(entry, "item_total");
             checked_decks[index] = Unsigned(entry, "deck") != 0;
@@ -207,10 +210,8 @@ void ParseCareerChecks(const Json::Value& payload) {
             objective_masks[index], std::memory_order_release);
         g_unlocked_objective_masks[index].store(
             unlocked_objective_masks[index], std::memory_order_release);
-        g_available_objective_location_masks[index].store(
-            available_objective_location_masks[index], std::memory_order_release);
-        g_active_objective_counts[index].store(
-            active_objective_counts[index], std::memory_order_release);
+        g_objective_progress[index].store(
+            objective_progress[index], std::memory_order_release);
         g_checked_item_counts[index].store(
             checked_item_counts[index], std::memory_order_release);
         g_active_item_counts[index].store(
@@ -219,9 +220,7 @@ void ParseCareerChecks(const Json::Value& payload) {
 }
 
 void ParseGapProgress(const Json::Value& payload) {
-    std::array<std::uint32_t, kLevels.size()> checked_counts{};
-    std::array<std::uint32_t, kLevels.size()> in_logic_counts{};
-    std::array<std::uint32_t, kLevels.size()> total_counts{};
+    std::array<CheckProgress, kLevels.size()> gap_progress{};
 
     if (payload["gap_progress"].isArray()) {
         for (const Json::Value& entry : payload["gap_progress"]) {
@@ -233,19 +232,13 @@ void ParseGapProgress(const Json::Value& payload) {
             }
             const std::size_t index =
                 static_cast<std::size_t>(level_number - 1);
-            checked_counts[index] = Unsigned(entry, "checked");
-            in_logic_counts[index] = Unsigned(entry, "in_logic");
-            total_counts[index] = Unsigned(entry, "total");
+            gap_progress[index] = ReadCheckProgress(entry);
         }
     }
 
     for (std::size_t index = 0; index < kLevels.size(); ++index) {
-        g_checked_gap_counts[index].store(
-            checked_counts[index], std::memory_order_release);
-        g_in_logic_gap_counts[index].store(
-            in_logic_counts[index], std::memory_order_release);
-        g_active_gap_counts[index].store(
-            total_counts[index], std::memory_order_release);
+        g_gap_progress[index].store(
+            gap_progress[index], std::memory_order_release);
     }
 }
 
@@ -576,20 +569,11 @@ std::uint32_t UnlockedObjectiveMask(int level_number) {
             std::memory_order_acquire);
 }
 
-std::uint32_t AvailableObjectiveLocationMask(int level_number) {
+CheckProgress ObjectiveCheckProgress(int level_number) {
     if (level_number < 1 || level_number > static_cast<int>(kLevels.size())) {
-        return 0;
+        return {};
     }
-    return g_available_objective_location_masks[
-        static_cast<std::size_t>(level_number - 1)].load(
-            std::memory_order_acquire);
-}
-
-std::uint32_t ActiveObjectiveCount(int level_number) {
-    if (level_number < 1 || level_number > static_cast<int>(kLevels.size())) {
-        return 0;
-    }
-    return g_active_objective_counts[
+    return g_objective_progress[
         static_cast<std::size_t>(level_number - 1)].load(
             std::memory_order_acquire);
 }
@@ -610,29 +594,11 @@ std::uint32_t ActiveItemCount(int level_number) {
         .load(std::memory_order_acquire);
 }
 
-std::uint32_t CheckedGapCount(int level_number) {
+CheckProgress GapCheckProgress(int level_number) {
     if (level_number < 1 || level_number > static_cast<int>(kLevels.size())) {
-        return 0;
+        return {};
     }
-    return g_checked_gap_counts[
-        static_cast<std::size_t>(level_number - 1)].load(
-            std::memory_order_acquire);
-}
-
-std::uint32_t InLogicGapCount(int level_number) {
-    if (level_number < 1 || level_number > static_cast<int>(kLevels.size())) {
-        return 0;
-    }
-    return g_in_logic_gap_counts[
-        static_cast<std::size_t>(level_number - 1)].load(
-            std::memory_order_acquire);
-}
-
-std::uint32_t ActiveGapCount(int level_number) {
-    if (level_number < 1 || level_number > static_cast<int>(kLevels.size())) {
-        return 0;
-    }
-    return g_active_gap_counts[
+    return g_gap_progress[
         static_cast<std::size_t>(level_number - 1)].load(
             std::memory_order_acquire);
 }

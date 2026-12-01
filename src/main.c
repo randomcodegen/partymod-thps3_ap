@@ -1263,16 +1263,31 @@ int __cdecl apGetGoalHook(void *params, void *script) {
 	uint32_t goal = 0;
 	int level = apCurrentCareerLevel();
 	uint32_t scriptChecksum = apCurrentScriptChecksum(script);
+	int hasGoal = THPS3AP_HasStateSnapshot() && apReadGoalParam(params, &goal);
 
-	if (THPS3AP_HasStateSnapshot() &&
-		THPS3AP_UseIntactLosAngelesGeometry() &&
+	// each podium script checks gold after the player confirms the result
+	// a checked gold medal can make the script skip SetGoal entirely
+	if (hasGoal && goal == 2) { // GOAL_GOLD
+		switch (scriptChecksum) {
+		case 0x1274829eu: // CompEndSequence_1st
+			THPS3AP_RecordMedalResult(level, 2);
+			break;
+		case 0xf2e940bfu: // CompEndSequence_2nd
+			THPS3AP_RecordMedalResult(level, 1);
+			break;
+		case 0x155c77d5u: // CompEndSequence_3rd
+			THPS3AP_RecordMedalResult(level, 0);
+			break;
+		}
+	}
+
+	if (hasGoal && goal == 6 && // GOAL_SCRIPTED1
 		scriptChecksum == 0x2878d09fu && // CPF_LA_LoadingScript
-		apReadGoalParam(params, &goal) && goal == 6) { // GOAL_SCRIPTED1
+		THPS3AP_UseIntactLosAngelesGeometry()) {
 		// Preserve LA's CreatedAtStart geometry without changing completion.
 		return 0;
 	}
-	if (THPS3AP_HasStateSnapshot() && apReadGoalParam(params, &goal) &&
-		goal < 9 && !THPS3AP_IsObjectiveUnlocked(level, (int)goal)) {
+	if (hasGoal && goal < 9 && !THPS3AP_IsObjectiveUnlocked(level, (int)goal)) {
 		// GameStart owns the goal text, camera movie, and the level-specific
 		// presentation scripts. None of those scripts is reusable world setup,
 		// so suppress the whole branch while locked. The CreatedAtStart world
